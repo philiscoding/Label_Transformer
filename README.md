@@ -1,24 +1,35 @@
+**English** | 
+
 # 🏷️ Label Transformer
 
-Wandelt A4-Versandetiketten von **eBay.de** (Briefe / Warensendung, Hermes, DHL) in druckfertige Etiketten für Etikettendrucker um: richtig zugeschnitten, richtig sortiert, als ein einziges PDF. Alles läuft lokal im Browser, es werden keine Daten hochgeladen.
+Turns A4 shipping labels from **eBay.de** and **Deutsche Post** (letters / Warensendung, Hermes, DHL) into print-ready labels for thermal label printers: cropped, sorted in the right order, and merged into a single PDF. Everything runs locally in your browser. No data is uploaded.
 
 ## Setup
 
-`label-transformer.html` herunterladen und im Browser öffnen. Fertig.
+Download `label-transformer.html` and open it in your browser. That's it.
 
-## Benutzung
+## Usage
 
-1. Etikett-Typ, Zielformat (4×6" oder 89×36 mm) und Reihenfolge wählen
-2. PDFs ins Ablagefeld ziehen
-3. **„Alle als ein PDF“** herunterladen und drucken
+1. Choose the label type, target format and sort order
+2. Drag & drop your PDFs
+3. Click **"Alle drucken"** (print all) or **"Alle in einer PDF"** (download as one PDF)
 
-**Druckeinstellungen:** Skalierung **100 % / Tatsächliche Größe**, Papierformat passend zur Etikettenrolle, Ausrichtung **Querformat**.
+**Print settings:** scale **100 % / actual size**, paper size matching your label roll, orientation **landscape**.
 
-## Hinweise
+## Formats
 
-- DHL-Paketmarken werden auf 4×6 auf ca. 75 % verkleinert. Barcodes einmal testweise scannen.
-- Der Zuschnitt ist auf die aktuellen eBay.de / Deutsche Post Layouts abgestimmt.
+| Format | Letters | DHL | Hermes |
+|---|:-:|:-:|:-:|
+| 4×6" (100×150 mm) | ✓ | ✓ | ✓ |
+| 100×200 mm | | ✓ | |
+| 101×54 mm, 89×36 mm, 62×29 mm | ✓ | | |
+| Custom size | ✓ | ✓ | |
 
-## Lizenz
+## Notes
+
+- DHL labels are scaled down to about 75 % on 4×6. Do a test scan of the barcodes once.
+- Cropping is calibrated to the current eBay.de and Deutsche Post layouts.
+
+## License
 
 MIT
