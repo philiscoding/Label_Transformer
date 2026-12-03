@@ -17,7 +17,7 @@ Wandelt A4-Versandetiketten von **eBay.de** (Briefe / Warensendung, Hermes, DHL)
 ## Hinweise
 
 - DHL-Paketmarken werden auf 4×6 auf ca. 75 % verkleinert. Barcodes einmal testweise scannen.
-- Der Zuschnitt ist auf die aktuellen eBay.de-Layouts abgestimmt.
+- Der Zuschnitt ist auf die aktuellen eBay.de / Deutsche Post Layouts abgestimmt.
 
 ## Lizenz
 
