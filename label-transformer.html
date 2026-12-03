@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Label Transformer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      /* ===== Palette: "Stone · Cobalt · Ember" =====
+         Stone  = warme Neutraltöne (Fläche, Text, Linien)
+         Cobalt = Primärfarbe (Auswahl, Fokus, Hauptaktion)
+         Ember  = Akzent, sparsam (Marke, Hinweise)
+         Mint   = Erfolg */
+      --stone-50:  #fbfaf8;
+      --stone-100: #f5f3ef;
+      --stone-150: #efece6;
+      --stone-200: #e5e1d9;
+      --stone-300: #d4cfc4;
+      --stone-500: #8b8679;
+      --stone-700: #4a463e;
+      --stone-900: #1c1a17;
+
+      --cobalt-50:  #eef2ff;
+      --cobalt-100: #e0e7ff;
+      --cobalt-200: #c3cffd;
+      --cobalt-300: #9fb1fb;
+      --cobalt-500: #4f6bf5;
+      --cobalt-600: #3a52e0;
+      --cobalt-700: #2e40b8;
+      --cobalt-900: #1a2366;
+
+      --ember-50:  #fff3ec;
+      --ember-200: #ffd0b8;
+      --ember-500: #f2682a;
+      --ember-600: #d9531a;
+
+      --mint-50:  #e9f8f1;
+      --mint-600: #12936a;
+
+      --red-600: #d23b3b;
+
+      /* ===== Semantic tokens ===== */
+      --paper: var(--stone-100);
+      --surface: #ffffff;
+      --sunken: var(--stone-50);
+      --ink: var(--stone-900);
+      --ink-2: var(--stone-700);
+      --muted: var(--stone-500);
+      --line: var(--stone-200);
+      --line-2: var(--stone-300);
+
+      --primary: var(--cobalt-600);
+      --primary-hover: var(--cobalt-700);
+      --primary-soft: var(--cobalt-50);
+      --primary-ring: var(--cobalt-200);
+      --primary-text: var(--cobalt-700);
+
+      --signal: var(--ember-500);
+      --signal-soft: var(--ember-50);
+      --ok: var(--mint-600);
+      --ok-soft: var(--mint-50);
+
+      --r-lg: 20px;
+      --r-md: 12px;
+      --r-sm: 8px;
+      --shadow-1: 0 1px 0 rgba(28,26,23,.04), 0 1px 2px rgba(28,26,23,.06);
+      --shadow-2: 0 1px 0 rgba(28,26,23,.04), 0 8px 24px -8px rgba(28,26,23,.12);
+      --shadow-3: 0 2px 4px rgba(28,26,23,.06), 0 24px 48px -16px rgba(28,26,23,.22);
+      --shadow-primary: 0 1px 2px rgba(46,64,184,.12), 0 6px 14px -6px rgba(58,82,224,.35);
+      --sans: "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+      --ease: cubic-bezier(.2,.7,.2,1);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      font-feature-settings: "ss01", "cv11";
+    }
+    ::selection { background: var(--cobalt-200); color: var(--cobalt-900); }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 10;
+      backdrop-filter: saturate(140%) blur(12px);
+      background: rgba(245,243,238,.82);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1240px; margin: 0 auto; padding: 14px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      width: 30px; height: 30px; border-radius: 8px; background: var(--ink);
+      display: grid; place-items: center; position: relative; overflow: hidden;
+    }
+    .mark::before {
+      content: ""; width: 14px; height: 10px; border: 2px solid #fff; border-radius: 2px;
+    }
+    .mark::after {
+      content: ""; position: absolute; right: 6px; top: 6px; width: 5px; height: 5px;
+      border-radius: 50%; background: var(--signal);
+    }
+    .wordmark { font-weight: 600; letter-spacing: -.01em; font-size: 15px; }
+    .wordmark span { color: var(--muted); font-weight: 500; }
+    .tag {
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      border: 1px solid var(--line-2); border-radius: 999px; padding: 3px 10px;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: block;
+      box-shadow: 0 0 0 3px rgba(15,157,107,.15); }
+
+    /* ---------- Layout ---------- */
+    .shell {
+      max-width: 1240px; margin: 0 auto; padding: 48px 32px 96px;
+      display: grid; grid-template-columns: 340px 1fr; gap: 40px; align-items: start;
+    }
+    .hero { grid-column: 1 / -1; margin-bottom: 8px; }
+    .eyebrow {
+      font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+      color: var(--signal);
+    }
+    h1 {
+      font-size: clamp(34px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.035em;
+      font-weight: 600; margin: 12px 0 14px; max-width: 20ch;
+    }
+    h1 em { font-style: normal; color: var(--muted); }
+    .lede { color: var(--ink-2); max-width: 52ch; margin: 0; font-size: 16px; }
+
+    /* ---------- Panel ---------- */
+    .panel {
+      position: sticky; top: 88px;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-lg); box-shadow: var(--shadow-2);
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 18px 22px; border-bottom: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .panel-title { font-weight: 600; font-size: 14px; }
+    .step { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .group { padding: 20px 22px; border-bottom: 1px solid var(--line); }
+    .group:last-child { border-bottom: 0; }
+    .g-label {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 10px;
+    }
+    .g-label small { font-weight: 400; color: var(--muted); font-size: 12px; }
+
+    /* Segmented */
+    .seg {
+      display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+      background: var(--sunken); border: 1px solid var(--line); border-radius: 11px; padding: 3px; gap: 3px;
+    }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg label {
+      text-align: center; padding: 8px 6px; border-radius: 8px; cursor: pointer; border: 1px solid transparent;
+      font-size: 13px; font-weight: 500; color: var(--muted);
+      transition: background .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease);
+      line-height: 1.2;
+    }
+    .seg label b { display: block; font-weight: 600; }
+    .seg label span { font-family: var(--mono); font-size: 10.5px; opacity: .8; }
+    .seg label:hover { color: var(--ink); }
+    .seg input:checked + label {
+      background: var(--cobalt-100); color: var(--primary-text); font-weight: 600;
+      border-color: var(--cobalt-300); box-shadow: var(--shadow-1);
+    }
+    .seg input:checked + label span { color: var(--cobalt-500); opacity: 1; }
+    .seg input:focus-visible + label { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+    /* Stepper */
+    .stepper {
+      display: grid; grid-template-columns: 40px 1fr 40px; align-items: center;
+      border: 1px solid var(--primary-ring); border-radius: 11px; background: var(--primary-soft); height: 42px;
+      transition: opacity .2s, border-color .2s;
+    }
+    .stepper button {
+      height: 100%; border: 0; background: transparent; cursor: pointer; font-size: 18px;
+      color: var(--ink-2); font-family: var(--sans);
+    }
+    .stepper button { color: var(--cobalt-500); }
+    .stepper button:hover { color: var(--primary-hover); background: var(--cobalt-100); }
+    .stepper button:first-child { border-radius: 10px 0 0 10px; }
+    .stepper button:last-child { border-radius: 0 10px 10px 0; }
+    .stepper:focus-within { border-color: var(--primary); }
+    .stepper input {
+      border: 0; background: transparent; text-align: center; font: 600 15px var(--mono);
+      color: var(--primary-text); width: 100%; -moz-appearance: textfield;
+    }
+    .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .stepper input:focus { outline: none; }
+    .is-disabled { opacity: .4; pointer-events: none; filter: grayscale(1); }
+
+    /* Select */
+    .select {
+      width: 100%; appearance: none; -webkit-appearance: none;
+      font: 500 13.5px var(--sans); color: var(--ink);
+      padding: 11px 38px 11px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--sunken)
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23858a94' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+      cursor: pointer;
+    }
+    .select:hover { border-color: var(--line-2); }
+    .select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+    /* Switch */
+    .switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; }
+    .switch-text { font-size: 13px; color: var(--ink-2); }
+    .switch-text small { display: block; color: var(--muted); font-size: 12px; }
+    .switch input { position: absolute; opacity: 0; }
+    .track {
+      flex: none; width: 38px; height: 22px; border-radius: 999px; background: var(--line-2);
+      position: relative; transition: background .2s var(--ease);
+    }
+    .track::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .22s var(--ease);
+    }
+    .switch input:checked + .track { background: var(--primary); }
+    .switch input:checked + .track::after { transform: translateX(16px); }
+    .switch input:focus-visible + .track { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* ---------- Workspace ---------- */
+    .work { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+
+    .drop {
+      position: relative; display: block; cursor: pointer;
+      border-radius: var(--r-lg); background: var(--surface);
+      border: 1px solid var(--line); box-shadow: var(--shadow-2);
+      padding: 56px 32px; text-align: center; overflow: hidden;
+      transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s;
+    }
+    .drop::before {
+      content: ""; position: absolute; inset: 14px; border-radius: 12px;
+      border: 1.5px dashed var(--line-2); transition: border-color .25s, inset .25s var(--ease);
+      pointer-events: none;
+    }
+    .drop::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+      background-image: radial-gradient(var(--line) 1px, transparent 1px);
+      background-size: 16px 16px;
+      mask-image: radial-gradient(ellipse at center, #000 10%, transparent 70%);
+    }
+    .drop:hover { box-shadow: var(--shadow-3); transform: translateY(-1px); }
+    .drop:hover::before, .drop.over::before { border-color: var(--cobalt-300); }
+    .drop.over { border-color: var(--primary); background: var(--primary-soft); }
+    .drop.over::before { inset: 8px; }
+    .drop > * { position: relative; z-index: 1; }
+    .drop-icon {
+      width: 64px; height: 64px; margin: 0 auto 20px; border-radius: 16px;
+      background: linear-gradient(160deg, var(--cobalt-500), var(--cobalt-700)); display: grid; place-items: center;
+      box-shadow: 0 12px 24px -10px rgba(46,64,184,.55);
+      transition: transform .3s var(--ease);
+    }
+    .drop:hover .drop-icon, .drop.over .drop-icon { transform: translateY(-3px) rotate(-4deg); }
+    .drop-title { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+    .drop-sub { color: var(--muted); margin-top: 6px; font-size: 14px; }
+    .drop-sub u { text-decoration: none; color: var(--primary-text); border-bottom: 1.5px solid var(--cobalt-300); }
+    .chips { display: flex; gap: 8px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+    .chip {
+      font-family: var(--mono); font-size: 11px; color: var(--ink-2);
+      background: var(--sunken); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px;
+    }
+    #fileInput { display: none; }
+
+    /* Status / Result */
+    .status, .result {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-lg); box-shadow: var(--shadow-2); padding: 24px 28px;
+      display: none;
+    }
+    .status.show, .result.show { display: block; animation: rise .45s var(--ease); }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .status-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 14px; }
+    .status-row span:last-child { font-family: var(--mono); color: var(--muted); font-size: 12.5px; }
+    .bar { height: 4px; background: var(--cobalt-50); border-radius: 99px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cobalt-500), var(--cobalt-600)); border-radius: 99px;
+      transition: width .3s var(--ease); }
+    .status.error .bar i { background: var(--red-600); }
+
+    .result-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .count { display: flex; align-items: baseline; gap: 12px; }
+    .count-num { color: var(--primary); font-size: 56px; font-weight: 600; letter-spacing: -.045em; line-height: .9; }
+    .count-meta { font-size: 14px; color: var(--ink-2); }
+    .count-meta small { display: block; color: var(--muted); font-family: var(--mono); font-size: 11.5px; margin-top: 2px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px;
+      border-radius: 12px; font: 600 14px var(--sans); text-decoration: none; letter-spacing: -.005em;
+      border: 1px solid var(--line-2); color: var(--ink); background: var(--surface);
+      transition: transform .15s var(--ease), box-shadow .2s var(--ease), background .2s;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-2); }
+    .btn:active { transform: translateY(0); }
+    .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); box-shadow: var(--shadow-primary); }
+    .btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn kbd { font-family: var(--mono); font-size: 10.5px; color: var(--cobalt-100);
+      background: rgba(255,255,255,.14); border-radius: 5px; padding: 2px 6px; }
+    .btn svg { flex: none; }
+
+    .order { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
+    .order summary {
+      cursor: pointer; list-style: none; font-size: 13px; color: var(--muted);
+      display: flex; align-items: center; gap: 8px; user-select: none;
+    }
+    .order summary::-webkit-details-marker { display: none; }
+    .order summary::before { content: "+"; font-family: var(--mono); width: 14px; color: var(--ink); }
+    .order[open] summary::before { content: "−"; }
+    .order ol { list-style: none; margin: 12px 0 0; padding: 0; counter-reset: n; max-height: 260px; overflow: auto; }
+    .order li {
+      counter-increment: n; display: flex; gap: 14px; padding: 7px 0; border-bottom: 1px dashed var(--line);
+      font-family: var(--mono); font-size: 12px; color: var(--ink-2); word-break: break-all;
+    }
+    .order li::before { content: counter(n, decimal-leading-zero); color: var(--muted); flex: none; }
+
+    /* Preview */
+    .section-head { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 2px 14px; }
+    .section-head h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+    .section-head span { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .preview {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px;
+    }
+    .empty {
+      grid-column: 1 / -1; border: 1px dashed var(--line-2); border-radius: var(--r-lg);
+      padding: 48px 24px; text-align: center; color: var(--muted); font-size: 14px;
+    }
+    .tile { animation: rise .4s var(--ease) both; }
+    .sheet {
+      background: #fff; border-radius: 6px; overflow: hidden; position: relative;
+      box-shadow: 0 0 0 1px rgba(21,23,28,.06), 0 14px 28px -14px rgba(21,23,28,.35);
+      transition: transform .25s var(--ease), box-shadow .25s var(--ease);
+    }
+    .tile:hover .sheet { transform: translateY(-3px) rotate(-.4deg);
+      box-shadow: 0 0 0 1px rgba(21,23,28,.06), 0 24px 40px -16px rgba(21,23,28,.4); }
+    .sheet { display: block; cursor: zoom-in; }
+    .sheet canvas { display: block; width: 100%; height: auto; }
+    .sheet .ph { display: grid; place-items: center; color: var(--muted); font-size: 12px; background: var(--sunken); }
+    .tile-meta {
+      display: flex; gap: 10px; align-items: baseline; margin-top: 10px; padding: 0 2px;
+      font-family: var(--mono); font-size: 11.5px; color: var(--muted); min-width: 0;
+    }
+    .tile-meta b { color: var(--primary-text); background: var(--primary-soft); font-weight: 500; flex: none;
+      border-radius: 5px; padding: 1px 6px; }
+    .tile-meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    footer { grid-column: 1 / -1; display: flex; justify-content: space-between; color: var(--muted);
+      font-size: 12px; font-family: var(--mono); border-top: 1px solid var(--line); padding-top: 20px; margin-top: 24px; }
+
+    @media (max-width: 920px) {
+      .shell { grid-template-columns: 1fr; padding: 32px 20px 64px; gap: 28px; }
+      .panel { position: static; }
+      .topbar-inner { padding: 12px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="mark"></div>
+      <div class="wordmark">Label Transformer <span>/ Versand</span></div>
+    </div>
+    <div class="tag"><i></i>Läuft lokal · keine Uploads</div>
+  </div>
+</div>
+
+<main class="shell">
+
+  <section class="hero">
+    <div class="eyebrow">Briefe · Hermes · DHL → Etikettendrucker</div>
+    <h1>Versandetiketten, <em>druckfertig</em> in Sekunden.</h1>
+    <p class="lede">A4-Labels rein, perfekt zugeschnittene Etiketten raus, in der richtigen Reihenfolge und als ein einziger Druckauftrag.</p>
+  </section>
+
+  <!-- Settings -->
+  <aside class="panel">
+    <div class="panel-head">
+      <div class="panel-title">Einstellungen</div>
+      <div class="step">01</div>
+    </div>
+
+    <div class="group">
+      <div class="g-label">Etikett-Typ</div>
+      <div class="seg" role="radiogroup">
+        <input type="radio" name="labelType" id="lt-std" value="standard" checked>
+        <label for="lt-std">Briefe / Warensendung</label>
+        <input type="radio" name="labelType" id="lt-her" value="hermes">
+        <label for="lt-her">Hermes</label>
+        <input type="radio" name="labelType" id="lt-dhl" value="dhl">
+        <label for="lt-dhl">DHL</label>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="g-label">Zielformat</div>
+      <div class="seg" role="radiogroup">
+        <input type="radio" name="targetSize" id="ts-46" value="4x6" checked>
+        <label for="ts-46"><b>4×6"</b><span>100×150 mm</span></label>
+        <input type="radio" name="targetSize" id="ts-89" value="89x36">
+        <label for="ts-89"><b>89×36</b><span>mm</span></label>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="g-label">Etiketten pro A4-Seite <small id="perPageHint">1–4</small></div>
+      <div class="stepper" id="perPageField">
+        <button type="button" data-step="-1" aria-label="weniger">−</button>
+        <input type="number" id="labelsPerPageInput" value="1" min="1" max="4">
+        <button type="button" data-step="1" aria-label="mehr">+</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="g-label">Reihenfolge</div>
+      <select class="select" id="sortSelect">
+        <option value="mtime" selected>Download-Zeitpunkt · älteste zuerst</option>
+        <option value="name">Dateiname · A→Z</option>
+        <option value="none">Wie vom Dateidialog geliefert</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label class="switch">
+        <div class="switch-text">Vorschau anzeigen<small>Bei sehr vielen Etiketten ausschalten</small></div>
+        <input type="checkbox" id="previewToggle" checked>
+        <span class="track"></span>
+      </label>
+    </div>
+  </aside>
+
+  <!-- Workspace -->
+  <section class="work">
+
+    <label class="drop" id="dropZone" for="fileInput">
+      <div class="drop-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></svg>
+      </div>
+      <div class="drop-title">PDFs hier ablegen</div>
+      <div class="drop-sub">oder <u>Dateien auswählen</u>. Mehrfachauswahl möglich.</div>
+      <div class="chips"><span class="chip">.pdf</span><span class="chip">A4</span><span class="chip">Briefe · Hermes · DHL</span></div>
+    </label>
+    <input type="file" id="fileInput" multiple accept="application/pdf">
+
+    <div class="status" id="status">
+      <div class="status-row"><span id="statusText">Verarbeite…</span><span id="statusCount"></span></div>
+      <div class="bar"><i id="barFill"></i></div>
+    </div>
+
+    <div class="result" id="result">
+      <div class="result-top">
+        <div class="count">
+          <div class="count-num" id="countNum">0</div>
+          <div class="count-meta"><span id="countLabel">Etiketten erstellt</span><small id="countSub"></small></div>
+        </div>
+        <div class="actions" id="actions"></div>
+      </div>
+      <details class="order">
+        <summary>Verarbeitungsreihenfolge</summary>
+        <ol id="fileOrder"></ol>
+      </details>
+    </div>
+
+    <div>
+      <div class="section-head">
+        <h2>Vorschau</h2>
+        <span id="previewCount">—</span>
+      </div>
+      <div class="preview" id="preview">
+        <div class="empty">Noch keine Etiketten. Lege oben PDFs ab, um zu starten.</div>
+      </div>
+    </div>
+
+  </section>
+
+  <footer>
+    <span>Label Transformer</span>
+    <span>Alle Daten bleiben in deinem Browser</span>
+  </footer>
+</main>
+
+<script>
+const { PDFDocument } = PDFLib;
+
+function mmToPts(mm) { return mm * 2.83465; }
+const radioVal = name => document.querySelector(`input[name="${name}"]:checked`).value;
+
+let previewCounter = 0;
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+async function renderPdfToCanvas(bytes, canvas) {
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise; // Kopie, Original bleibt intakt
+  const page = await pdf.getPage(1);
+  const base = page.getViewport({ scale: 1 });
+  const cssW = canvas.parentElement.clientWidth || 300;
+  const dpr = Math.max(window.devicePixelRatio || 1, 2);
+  const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
+  canvas.width = Math.round(vp.width);
+  canvas.height = Math.round(vp.height);
+  await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+  pdf.destroy();
+}
+
+function addPreview(bytes, url, w, h, name) {
+  if (!document.getElementById("previewToggle").checked) return;
+  previewCounter++;
+  const preview = document.getElementById("preview");
+  if (previewCounter === 1) preview.innerHTML = "";
+  const tile = document.createElement("div");
+  tile.className = "tile";
+  tile.style.animationDelay = Math.min(previewCounter * 40, 400) + "ms";
+
+  // Klick öffnet das einzelne Etikett in neuem Tab
+  const sheet = document.createElement("a");
+  sheet.className = "sheet";
+  sheet.href = url;
+  sheet.target = "_blank";
+  sheet.title = "Etikett in neuem Tab öffnen";
+
+  const canvas = document.createElement("canvas");
+  canvas.style.aspectRatio = `${w} / ${h}`;
+  sheet.appendChild(canvas);
+
+  const meta = document.createElement("div");
+  meta.className = "tile-meta";
+  meta.innerHTML = `<b>${String(previewCounter).padStart(2, "0")}</b><span></span>`;
+  meta.querySelector("span").textContent = name;
+  tile.append(sheet, meta);
+  preview.appendChild(tile);
+  document.getElementById("previewCount").textContent = `${previewCounter} Etikett${previewCounter === 1 ? "" : "en"}`;
+
+  if (window.pdfjsLib) {
+    renderPdfToCanvas(bytes, canvas).catch(err => {
+      console.error(err);
+      sheet.innerHTML = `<div class="ph" style="aspect-ratio:${w}/${h}">Vorschau nicht möglich, zum Öffnen klicken</div>`;
+    });
+  } else {
+    sheet.innerHTML = `<div class="ph" style="aspect-ratio:${w}/${h}">Vorschau braucht Internet, zum Öffnen klicken</div>`;
+  }
+}
+
+async function transformLabels(file, labelsPerPage) {
+  const arrayBuffer = await file.arrayBuffer();
+  const srcPdf = await PDFDocument.load(arrayBuffer);
+  const labels = [];
+
+  const pageCount = srcPdf.getPageCount();
+  for (let pg = 0; pg < pageCount; pg++) {
+  const a4Page = srcPdf.getPage(pg);
+  const pageTag = pageCount > 1 ? `_s${pg + 1}` : "";
+  const { width: a4w, height: a4h } = a4Page.getSize();
+
+  const targetSize = radioVal("targetSize");
+  const labelType = radioVal("labelType");
+
+  const labelPositions = [];
+
+  if (labelType === "dhl") {
+    labelPositions.push({ x: 0, y: 0 });
+  } else if (labelType === "hermes") {
+    const topTrim = a4h * 0.03;
+    const usableHeight = a4h * 0.42;
+    labelPositions.push({
+      x: 0,
+      y: a4h - usableHeight - topTrim,
+      width: a4w,
+      height: usableHeight
+    });
+  } else {
+    for (let i = 0; i < labelsPerPage; i++) {
+      if (i === 0) labelPositions.push({ x: 10, y: 20, widthAdjust: 0 });
+      else labelPositions.push({ x: a4w / 2 - 20, y: 20, widthAdjust: 15 });
+    }
+  }
+
+  for (let i = 0; i < labelPositions.length; i++) {
+    const pos = labelPositions[i];
+    const labelX = pos.x;
+    const labelY = pos.y;
+    const widthAdjust = pos.widthAdjust || 0;
+
+    let labelWidth, labelHeight;
+    if (labelType === "hermes") {
+      labelWidth = pos.width;
+      labelHeight = pos.height;
+    } else {
+      labelWidth = (a4w / 2) - widthAdjust;
+      labelHeight = a4h / 2 - labelY;
+    }
+
+    // ================== DHL (immer 4x6) ==================
+    if (labelType === "dhl") {
+      // DHL Online-Frankierung: Paketmarke liegt gedreht auf der oberen A4-Hälfte
+      // (A4-Koordinaten von oben: x 22–568 pt, y 62–357 pt ≈ 193 × 104 mm),
+      // darunter folgt nur der Abschnitt "Sendungsinformation" für die eigenen Unterlagen.
+      const newPdf = await PDFDocument.create();
+      const targetW = 6 * 72;
+      const targetH = 4 * 72;
+      const newPage = newPdf.addPage([targetW, targetH]);
+
+      const box = { left: 22, right: 568, top: a4h - 62, bottom: a4h - 357 };
+      const boxW = box.right - box.left;
+      const boxH = box.top - box.bottom;
+
+      const embedded = await newPdf.embedPage(a4Page, box);
+      const margin = 6;
+      const s = Math.min((targetW - margin * 2) / boxW, (targetH - margin * 2) / boxH);
+      newPage.drawPage(embedded, {
+        x: (targetW - boxW * s) / 2,
+        y: (targetH - boxH * s) / 2,
+        width: boxW * s,
+        height: boxH * s
+      });
+
+      const pdfBytes = await newPdf.save();
+      const url = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+      addPreview(pdfBytes, url, targetW, targetH, file.name + (pageCount > 1 ? ` · Seite ${pg + 1}` : ""));
+
+      labels.push({
+        name: file.name.replace(/\.pdf$/i, `${pageTag}_label_${i + 1}_dhl_4x6.pdf`),
+        bytes: pdfBytes
+      });
+      continue;
+    }
+
+    // ================== 4x6 ==================
+    if (targetSize === "4x6" && labelType === "standard") {
+      // eBay/Internetmarke: gleicher Ausschnitt wie bei 89x36 (ohne Schnittmarken), hochskaliert
+      const newPdf = await PDFDocument.create();
+      const targetW = 6 * 72;
+      const targetH = 4 * 72;
+      const newPage = newPdf.addPage([targetW, targetH]);
+
+      const dx = labelX - 10;
+      const box = { left: 33 + dx, right: 288 + dx, top: a4h - 91, bottom: a4h - 193 };
+      const boxW = box.right - box.left;
+      const boxH = box.top - box.bottom;
+
+      const embedded = await newPdf.embedPage(a4Page, box);
+      const margin = 10;
+      const s = Math.min((targetW - margin * 2) / boxW, (targetH - margin * 2) / boxH);
+      newPage.drawPage(embedded, {
+        x: (targetW - boxW * s) / 2,
+        y: (targetH - boxH * s) / 2,
+        width: boxW * s,
+        height: boxH * s
+      });
+
+      const pdfBytes = await newPdf.save();
+      const url = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+      addPreview(pdfBytes, url, targetW, targetH, file.name + (pageCount > 1 ? ` · Seite ${pg + 1}` : ""));
+
+      labels.push({
+        name: file.name.replace(/\.pdf$/i, `${pageTag}_label_${i + 1}_${labelType}_4x6.pdf`),
+        bytes: pdfBytes
+      });
+    }
+
+    if (targetSize === "4x6" && labelType === "hermes") {
+      const newPdf = await PDFDocument.create();
+      const targetW = 6 * 72;
+      const targetH = 4 * 72;
+      const newPage = newPdf.addPage([targetW, targetH]);
+      const [embeddedPage] = await newPdf.embedPages([a4Page]);
+
+      const margin = 10;
+      const availableW = targetW - margin * 2;
+      const availableH = targetH - margin * 2;
+
+      const scale = Math.min(
+        availableW / labelWidth,
+        availableH / labelHeight
+      ) * (labelType === "hermes" ? 1.25 : 2.5);
+
+      const drawW = labelWidth * scale;
+      const drawH = labelHeight * scale;
+      const offsetX = (targetW - drawW) / 2;
+      const offsetY = (targetH - drawH) / 2;
+
+      newPage.drawPage(embeddedPage, {
+        x: offsetX - labelX * scale,
+        y: labelType === "hermes"
+          ? offsetY - labelY * scale
+          : offsetY - (a4h - labelHeight - labelY) * scale - 160,
+        xScale: scale,
+        yScale: scale
+      });
+
+      const pdfBytes = await newPdf.save();
+      const url = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+      addPreview(pdfBytes, url, targetW, targetH, file.name + (pageCount > 1 ? ` · Seite ${pg + 1}` : ""));
+
+      labels.push({
+        name: file.name.replace(/\.pdf$/i, `${pageTag}_label_${i + 1}_${labelType}_4x6.pdf`),
+        bytes: pdfBytes
+      });
+    }
+
+    // ================== 89x36 ==================
+    if (targetSize === "89x36" && labelType === "standard") {
+      // eBay/Internetmarke: Inhalt liegt zwischen den Schnittmarken
+      // (A4-Koordinaten von oben: x 33–288 pt, Inhalt y 91–193 pt ≈ 90 × 36 mm)
+      const newPdf = await PDFDocument.create();
+      const targetW = mmToPts(89);
+      const targetH = mmToPts(36);
+      const newPage = newPdf.addPage([targetW, targetH]);
+
+      const dx = labelX - 10; // Versatz für weitere Etiketten auf derselben A4-Seite
+      const box = { left: 33 + dx, right: 288 + dx, top: a4h - 91, bottom: a4h - 193 };
+      const boxW = box.right - box.left;
+      const boxH = box.top - box.bottom;
+
+      const embedded = await newPdf.embedPage(a4Page, box); // schneidet exakt auf den Bereich zu
+      const s = Math.min(targetW / boxW, targetH / boxH);
+      newPage.drawPage(embedded, {
+        x: (targetW - boxW * s) / 2,
+        y: (targetH - boxH * s) / 2,
+        width: boxW * s,
+        height: boxH * s
+      });
+
+      const pdfBytes = await newPdf.save();
+      const url = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+      addPreview(pdfBytes, url, targetW, targetH, file.name + (pageCount > 1 ? ` · Seite ${pg + 1}` : ""));
+
+      labels.push({
+        name: file.name.replace(/\.pdf$/i, `${pageTag}_label_${i + 1}_${labelType}_89x36.pdf`),
+        bytes: pdfBytes
+      });
+    }
+
+    if (targetSize === "89x36" && labelType === "hermes") {
+      const tempPdf = await PDFDocument.create();
+      const tempPage = tempPdf.addPage([6 * 72, 4 * 72]);
+      const [embeddedPage] = await tempPdf.embedPages([a4Page]);
+
+      const margin = 10;
+      const scale = Math.min(
+        (6 * 72 - margin * 2) / labelWidth,
+        (4 * 72 - margin * 2) / labelHeight
+      ) * (labelType === "hermes" ? 1.9 : 2.5);
+
+      tempPage.drawPage(embeddedPage, {
+        x: -labelX * scale,
+        y: labelType === "hermes"
+          ? -(a4h - labelHeight) * scale
+          : -(a4h - labelHeight - labelY) * scale - 160,
+        xScale: scale,
+        yScale: scale
+      });
+
+      const tempBytes = await tempPdf.save();
+
+      const newPdf = await PDFDocument.create();
+      const targetW = mmToPts(89);
+      const targetH = mmToPts(36);
+      const newPage = newPdf.addPage([targetW, targetH]);
+
+      const tempLabelPdf = await PDFDocument.load(tempBytes);
+      const [embeddedLabel] = await newPdf.embedPages([tempLabelPdf.getPage(0)]);
+
+      const scale2 = Math.min(
+        targetW / (6 * 72),
+        targetH / (4 * 72)
+      ) * 1.6;
+
+      newPage.drawPage(embeddedLabel, {
+        x: 0,
+        y: -31,
+        xScale: scale2,
+        yScale: scale2
+      });
+
+      const pdfBytes = await newPdf.save();
+      const url = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+      addPreview(pdfBytes, url, targetW, targetH, file.name + (pageCount > 1 ? ` · Seite ${pg + 1}` : ""));
+
+      labels.push({
+        name: file.name.replace(/\.pdf$/i, `${pageTag}_label_${i + 1}_${labelType}_89x36.pdf`),
+        bytes: pdfBytes
+      });
+    }
+  }
+  } // Ende Seitenschleife
+
+  return labels;
+}
+
+const ICON_PRINT = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M6 14h12v7H6z"/></svg>`;
+const ICON_ZIP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>`;
+
+async function processFiles(fileList) {
+  const files = Array.from(fileList).filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (!files.length) return;
+
+  const labelsPerPage = parseInt(document.getElementById("labelsPerPageInput").value) || 1;
+
+  // Windows liefert Mehrfachauswahl NICHT in Dateireihenfolge -> selbst sortieren
+  const sortMode = document.getElementById("sortSelect").value;
+  if (sortMode === "mtime") {
+    files.sort((a, b) => a.lastModified - b.lastModified ||
+      a.name.localeCompare(b.name, undefined, { numeric: true }));
+  } else if (sortMode === "name") {
+    files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  }
+
+  const status = document.getElementById("status");
+  const statusText = document.getElementById("statusText");
+  const statusCount = document.getElementById("statusCount");
+  const barFill = document.getElementById("barFill");
+  const result = document.getElementById("result");
+  const preview = document.getElementById("preview");
+
+  result.classList.remove("show");
+  status.classList.remove("error");
+  status.classList.add("show");
+  barFill.style.width = "0%";
+  previewCounter = 0;
+  preview.innerHTML = document.getElementById("previewToggle").checked
+    ? `<div class="empty">Erzeuge Vorschau…</div>`
+    : `<div class="empty">Vorschau ist ausgeschaltet.</div>`;
+  document.getElementById("previewCount").textContent = "—";
+
+  const orderList = document.getElementById("fileOrder");
+  orderList.innerHTML = "";
+  files.forEach(f => { const li = document.createElement("li"); li.textContent = f.name; orderList.appendChild(li); });
+
+  try {
+    const zip = new JSZip();
+    const mergedPdf = await PDFDocument.create();
+    let sequence = 1;
+
+    for (let f = 0; f < files.length; f++) {
+      statusText.textContent = "Etiketten werden zugeschnitten";
+      statusCount.textContent = `${f + 1} / ${files.length}`;
+      const labels = await transformLabels(files[f], labelsPerPage);
+
+      for (const label of labels) {
+        const orderedName = String(sequence).padStart(3, "0") + "_" + label.name;
+        zip.file(orderedName, label.bytes);
+
+        const src = await PDFDocument.load(label.bytes);
+        const pages = await mergedPdf.copyPages(src, src.getPageIndices());
+        pages.forEach(p => mergedPdf.addPage(p));
+        sequence++;
+      }
+      barFill.style.width = ((f + 1) / files.length * 90) + "%";
+    }
+
+    statusText.textContent = "Downloads werden erstellt";
+    const mergedBytes = await mergedPdf.save();
+    const mergedUrl = URL.createObjectURL(new Blob([mergedBytes], { type: "application/pdf" }));
+    const zipUrl = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
+    barFill.style.width = "100%";
+
+    const count = sequence - 1;
+    document.getElementById("countNum").textContent = count;
+    document.getElementById("countLabel").textContent = `Etikett${count === 1 ? "" : "en"} erstellt`;
+    document.getElementById("countSub").textContent =
+      `aus ${files.length} Datei${files.length === 1 ? "" : "en"} · ${radioVal("targetSize") === "4x6" ? '4×6"' : "89×36 mm"}`;
+
+    document.getElementById("actions").innerHTML = `
+      <a class="btn" href="${zipUrl}" download="labels.zip">${ICON_ZIP}Einzeln (ZIP)</a>
+      <a class="btn primary" href="${mergedUrl}" download="alle_labels.pdf">${ICON_PRINT}Alle als ein PDF <kbd>DRUCK</kbd></a>`;
+
+    if (!previewCounter && document.getElementById("previewToggle").checked) {
+      preview.innerHTML = `<div class="empty">Keine Vorschau verfügbar.</div>`;
+    }
+
+    setTimeout(() => { status.classList.remove("show"); result.classList.add("show"); }, 250);
+  } catch (err) {
+    console.error(err);
+    status.classList.add("error");
+    statusText.textContent = "Fehler: " + err.message;
+    statusCount.textContent = "";
+  }
+}
+
+// Datei-Auswahl
+const fileInput = document.getElementById("fileInput");
+fileInput.addEventListener("change", e => {
+  processFiles(e.target.files);
+  fileInput.value = "";
+});
+
+// Drag & Drop
+const dropZone = document.getElementById("dropZone");
+["dragenter", "dragover"].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.add("over");
+}));
+["dragleave", "drop"].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.remove("over");
+}));
+dropZone.addEventListener("drop", e => processFiles(e.dataTransfer.files));
+// Drop außerhalb der Zone soll die PDF nicht im Browser öffnen
+["dragover", "drop"].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+
+// Stepper
+const perPageInput = document.getElementById("labelsPerPageInput");
+document.querySelectorAll("#perPageField button").forEach(btn => btn.addEventListener("click", () => {
+  const v = (parseInt(perPageInput.value) || 1) + Number(btn.dataset.step);
+  perPageInput.value = Math.max(1, Math.min(4, v));
+}));
+
+// "Etiketten pro Seite" bei Hermes ausgrauen
+function syncPerPage() {
+  const type = radioVal("labelType");
+  const single = type !== "standard";
+  document.getElementById("perPageField").classList.toggle("is-disabled", single);
+  document.getElementById("perPageHint").textContent =
+    type === "hermes" ? "bei Hermes nicht nötig" : type === "dhl" ? "bei DHL nicht nötig" : "1–4";
+
+  // DHL-Paketmarken passen nur auf 4x6
+  const dhl = type === "dhl";
+  const fmt89 = document.getElementById("ts-89");
+  if (dhl) document.getElementById("ts-46").checked = true;
+  fmt89.disabled = dhl;
+  fmt89.nextElementSibling.classList.toggle("is-disabled", dhl);
+}
+document.querySelectorAll('input[name="labelType"]').forEach(r => r.addEventListener("change", syncPerPage));
+syncPerPage();
+</script>
+</body>
+</html>
